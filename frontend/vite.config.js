@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: true,
     // Encaminha /api para o back-end, evitando problemas de CORS no dev
     proxy: {
       '/api': 'http://localhost:3333',

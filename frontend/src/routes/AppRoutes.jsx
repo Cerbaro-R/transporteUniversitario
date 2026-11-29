@@ -8,6 +8,8 @@ import NaoEncontrada from '../pages/NaoEncontrada'
 import NovoOrganizador from '../pages/NovoOrganizador'
 import Passageiros from '../pages/Passageiros'
 import { RotaPrivada, SomenteVisitante } from './guards'
+import CheckIn from '../pages/CheckIn'
+import CadastroRota from '../pages/CadastroRotas'
 
 export default function AppRoutes() {
   return (
@@ -33,6 +35,14 @@ export default function AppRoutes() {
           <Route
             path="passageiros"
             element={<RotaPrivada perfis={['organizador']}><Passageiros /></RotaPrivada>}
+          />
+          <Route
+            path="check-in"
+            element={<RotaPrivada perfis={['aluno']}><CheckIn /></RotaPrivada>}
+          />
+          <Route
+            path="rotas/novo"
+            element={<RotaPrivada perfis={['organizador']}><CadastroRota /></RotaPrivada>}
           />
           <Route path="*" element={<NaoEncontrada />} />
         </Route>

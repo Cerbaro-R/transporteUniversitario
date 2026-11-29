@@ -82,6 +82,7 @@ CREATE TABLE viagens (
     data        DATE NOT NULL,
     status      VARCHAR(20) NOT NULL DEFAULT 'agendada'
                 CHECK (status IN ('agendada', 'em_andamento', 'concluida', 'cancelada')),
+    qr_token    VARCHAR(64) UNIQUE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (rota_id, data)
