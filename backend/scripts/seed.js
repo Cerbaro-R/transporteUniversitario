@@ -92,8 +92,8 @@ async function seed() {
       `
       INSERT INTO viagens (rota_id, data, status)
       VALUES
-        (:rota1Id, CURRENT_DATE, 'em_andamento'),
-        (:rota2Id, CURRENT_DATE, 'agendada')
+        (:rota1Id, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date, 'em_andamento'),
+        (:rota2Id, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date, 'agendada')
       RETURNING id;
       `,
       { replacements: { rota1Id, rota2Id } }

@@ -33,7 +33,9 @@ module.exports = {
   async listar(req, res) {
     try {
       const where = {};
-      if (req.query.rotaId) {
+      if (req.query.gerais === 'true') {
+        where.rotaId = null;
+      } else if (req.query.rotaId) {
         where[Op.or] = [{ rotaId: req.query.rotaId }, { rotaId: null }];
       }
 

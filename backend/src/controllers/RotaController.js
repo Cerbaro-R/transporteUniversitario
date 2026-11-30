@@ -1,17 +1,32 @@
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../models');
+const { coordenadasValidas } = require('../utils/monitoramento');
 
 module.exports = {
-  // POST /rotas  { nome, horarioSaida, horarioRetorno, prazoCheckin, pontos: ['Ponto A', ...] }
+  // Os pontos aceitam o nome antigo em texto ou { nome, latitude, longitude }.
   async criar(req, res) {
     const nome = (req.body.nome || '').trim();
     const horarioSaida = req.body.horarioSaida || null;
     const horarioRetorno = req.body.horarioRetorno || null;
     const prazoCheckin = req.body.prazoCheckin || null;
     const organizadorId = req.usuario.id;
-    const pontos = Array.isArray(req.body.pontos)
-      ? req.body.pontos.map((p) => String(p).trim()).filter(Boolean)
-      : [];
+    const entradas = Array.isArray(req.body.pontos) ? req.body.pontos : [];
+    const pontos = [];
+    for (const entrada of entradas) {
+      const texto = typeof entrada === 'string' ? entrada : entrada?.nome;
+      const ponto = {
+        nome: typeof texto === 'string' ? texto.trim() : '',
+        latitude: entrada?.latitude ?? null,
+        longitude: entrada?.longitude ?? null,
+      };
+      if (typeof entrada === 'string' && !ponto.nome) continue;
+      if (!ponto.nome) return res.status(400).json({ message: 'Informe o nome do ponto de embarque.' });
+      const temCoordenadas = ponto.latitude !== null || ponto.longitude !== null;
+      if (temCoordenadas && !coordenadasValidas(ponto)) {
+        return res.status(400).json({ message: `Informe latitude e longitude válidas para o ponto "${ponto.nome}".` });
+      }
+      pontos.push(ponto);
+    }
 
     if (!nome) {
       return res.status(400).json({ message: 'Informe o nome da rota.' });
@@ -48,9 +63,10 @@ module.exports = {
 
       for (let i = 0; i < pontos.length; i++) {
         await sequelize.query(
-          'INSERT INTO pontos_embarque (rota_id, nome, ordem) VALUES (:rotaId, :nome, :ordem)',
+          `INSERT INTO pontos_embarque (rota_id, nome, ordem, latitude, longitude)
+           VALUES (:rotaId, :nome, :ordem, :latitude, :longitude)`,
           {
-            replacements: { rotaId: rota.id, nome: pontos[i], ordem: i + 1 },
+            replacements: { rotaId: rota.id, ordem: i + 1, ...pontos[i] },
             type: QueryTypes.INSERT,
             transaction: transacao,
           }

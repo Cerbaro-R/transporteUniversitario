@@ -9,12 +9,24 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import { QRCodeSVG } from 'qrcode.react'
 import { api } from '../services/api'
 
+const PONTO_VAZIO = { nome: '', latitude: '', longitude: '' }
+const STATUS_VIAGEM = {
+  agendada: 'Agendada',
+  em_andamento: 'Em andamento',
+  concluida: 'Concluída',
+  cancelada: 'Cancelada',
+}
+
 const FORM_VAZIO = {
   nome: '',
   horarioSaida: '',
   horarioRetorno: '',
   prazoCheckin: '',
-  pontos: [''],
+  pontos: [PONTO_VAZIO],
+}
+
+function coordenada(texto) {
+  return texto.trim() ? Number(texto.trim().replace(',', '.')) : null
 }
 
 function formatarData(data) {
@@ -60,10 +72,10 @@ export default function CadastroRotas() {
       const nova = await api('/viagens', { method: 'POST', body: { rotaId: rota.rotaId } })
       setRotas((lista) =>
         lista.map((r) =>
-          r.rotaId === rota.rotaId ? { ...r, viagemId: nova.viagemId, qrToken: nova.qrToken } : r
+          r.rotaId === rota.rotaId ? { ...r, ...nova } : r
         )
       )
-      setQrAberto({ ...rota, viagemId: nova.viagemId, qrToken: nova.qrToken })
+      setQrAberto({ ...rota, ...nova })
     } catch (err) {
       setMensagem({ tipo: 'error', texto: err.message })
     } finally {
@@ -82,12 +94,14 @@ export default function CadastroRotas() {
     setForm((f) => ({ ...f, [campo]: valor }))
   }
 
-  function mudarPonto(indice, valor) {
-    setForm((f) => ({ ...f, pontos: f.pontos.map((p, i) => (i === indice ? valor : p)) }))
+  function mudarPonto(indice, campo, valor) {
+    setForm((f) => ({
+      ...f, pontos: f.pontos.map((p, i) => (i === indice ? { ...p, [campo]: valor } : p)),
+    }))
   }
 
   function adicionarPonto() {
-    setForm((f) => ({ ...f, pontos: [...f.pontos, ''] }))
+    setForm((f) => ({ ...f, pontos: [...f.pontos, PONTO_VAZIO] }))
   }
 
   function removerPonto(indice) {
@@ -96,7 +110,9 @@ export default function CadastroRotas() {
 
   async function salvarRota() {
     const nome = form.nome.trim()
-    const pontos = form.pontos.map((p) => p.trim()).filter(Boolean)
+    const pontos = form.pontos
+      .map((p) => ({ nome: p.nome.trim(), latitude: coordenada(p.latitude), longitude: coordenada(p.longitude) }))
+      .filter((p) => p.nome || p.latitude !== null || p.longitude !== null)
 
     if (!nome) {
       setErroForm('Informe o nome da rota.')
@@ -112,6 +128,19 @@ export default function CadastroRotas() {
     }
     if (pontos.length === 0) {
       setErroForm('Cadastre ao menos um ponto de embarque.')
+      return
+    }
+    if (pontos.some((p) => !p.nome)) {
+      setErroForm('Informe o nome do ponto de embarque.')
+      return
+    }
+    const pontoInvalido = pontos.find((p) =>
+      (p.latitude !== null || p.longitude !== null)
+      && (!Number.isFinite(p.latitude) || Math.abs(p.latitude) > 90
+        || !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180)
+    )
+    if (pontoInvalido) {
+      setErroForm(`Informe latitude e longitude válidas para o ponto "${pontoInvalido.nome}".`)
       return
     }
 
@@ -176,15 +205,15 @@ export default function CadastroRotas() {
                 <Chip
                   size="small"
                   sx={{ mt: 0.5 }}
-                  color={rota.viagemId ? 'success' : 'default'}
-                  label={rota.viagemId ? 'Viagem iniciada' : 'Não iniciada'}
+                  color={rota.status === 'em_andamento' ? 'success' : 'default'}
+                  label={STATUS_VIAGEM[rota.status] ?? 'Não iniciada'}
                 />
               </Box>
-              {rota.viagemId ? (
+              {rota.status === 'em_andamento' && rota.qrToken ? (
                 <Button variant="contained" onClick={() => setQrAberto(rota)}>
                   Ver QR code
                 </Button>
-              ) : (
+              ) : rota.status !== 'concluida' && rota.status !== 'cancelada' && (
                 <Button
                   variant="outlined"
                   onClick={() => iniciarViagem(rota)}
@@ -246,16 +275,20 @@ export default function CadastroRotas() {
           <Typography variant="subtitle2" sx={{ mb: 1 }}>
             Pontos de embarque (na ordem do trajeto)
           </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            Informe latitude e longitude para exibir o ponto no mapa e calcular a previsão.
+          </Typography>
           <Stack spacing={1.5}>
             {form.pontos.map((ponto, indice) => (
-              <Box key={indice} sx={{ display: 'flex', gap: 1 }}>
+              <Box key={indice} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                 <TextField
                   fullWidth
                   size="small"
                   label={`Ponto ${indice + 1}`}
-                  value={ponto}
-                  onChange={(e) => mudarPonto(indice, e.target.value)}
+                  value={ponto.nome}
+                  onChange={(e) => mudarPonto(indice, 'nome', e.target.value)}
                   disabled={salvando}
+                  sx={{ flex: '1 1 calc(100% - 56px)' }}
                 />
                 <IconButton
                   aria-label="Remover ponto"
@@ -264,6 +297,22 @@ export default function CadastroRotas() {
                 >
                   <DeleteOutlinedIcon />
                 </IconButton>
+                <TextField
+                  size="small"
+                  label={`Latitude do ponto ${indice + 1}`}
+                  value={ponto.latitude}
+                  onChange={(e) => mudarPonto(indice, 'latitude', e.target.value)}
+                  disabled={salvando}
+                  sx={{ flex: '1 1 130px' }}
+                />
+                <TextField
+                  size="small"
+                  label={`Longitude do ponto ${indice + 1}`}
+                  value={ponto.longitude}
+                  onChange={(e) => mudarPonto(indice, 'longitude', e.target.value)}
+                  disabled={salvando}
+                  sx={{ flex: '1 1 130px' }}
+                />
               </Box>
             ))}
           </Stack>

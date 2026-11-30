@@ -1,24 +1,19 @@
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../models');
-
-function hoje() {
-  const agora = new Date();
-  const ano = agora.getFullYear();
-  const mes = String(agora.getMonth() + 1).padStart(2, '0');
-  const dia = String(agora.getDate()).padStart(2, '0');
-  return `${ano}-${mes}-${dia}`;
-}
+const { hoje, horarioAtual } = require('../utils/monitoramento');
 
 // Acha a viagem de hoje pelo token do QR e traz o ponto padrão do aluno (se já estiver vinculado)
-async function buscarViagemDoQr(codigo, alunoId) {
+async function buscarViagemDoQr(codigo, alunoId, agora) {
   const viagens = await sequelize.query(
     `SELECT v.id, v.rota_id AS "rotaId", r.nome AS "rotaNome",
-            rp.ponto_embarque_padrao_id AS "pontoPadraoId"
+            rp.ponto_embarque_padrao_id AS "pontoPadraoId",
+            r.prazo_checkin AS "prazoCheckin"
      FROM viagens v
      JOIN rotas r ON r.id = v.rota_id
      LEFT JOIN rota_passageiros rp ON rp.rota_id = v.rota_id AND rp.aluno_id = :alunoId
-     WHERE v.qr_token = :codigo AND v.data = :data`,
-    { replacements: { codigo: codigo, alunoId: alunoId, data: hoje() }, type: QueryTypes.SELECT }
+     WHERE v.qr_token = :codigo AND v.data = :data AND r.ativa = TRUE
+       AND v.status = 'em_andamento'`,
+    { replacements: { codigo, alunoId, data: hoje(agora) }, type: QueryTypes.SELECT }
   );
   return viagens[0];
 }
@@ -35,7 +30,7 @@ module.exports = {
         return res.status(400).json({ message: 'QR code não informado.' });
       }
 
-      const viagem = await buscarViagemDoQr(codigo, alunoId);
+      const viagem = await buscarViagemDoQr(codigo, alunoId, new Date());
       if (!viagem) {
         return res.status(404).json({ message: 'QR code inválido ou fora da data da viagem.' });
       }
@@ -79,9 +74,13 @@ module.exports = {
         return res.status(400).json({ message: 'Informe o QR code e o ponto de embarque.' });
       }
 
-      const viagem = await buscarViagemDoQr(codigo, alunoId);
+      const agora = new Date();
+      const viagem = await buscarViagemDoQr(codigo, alunoId, agora);
       if (!viagem) {
         return res.status(404).json({ message: 'QR code inválido ou fora da data da viagem.' });
+      }
+      if (horarioAtual(agora) >= viagem.prazoCheckin) {
+        return res.status(409).json({ message: 'O prazo do check-in para esta rota terminou.' });
       }
 
       const pontos = await sequelize.query(

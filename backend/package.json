@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "criar-organizador": "node scripts/criarOrganizador.js"
+    "criar-organizador": "node scripts/criarOrganizador.js",
+    "simular-gps": "node scripts/simularGps.js",
+    "test": "node --test test/monitoramento.test.js",
+    "test:integracao": "node --test test/integracao.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

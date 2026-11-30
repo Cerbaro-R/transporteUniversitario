@@ -1,0 +1,38 @@
+.mapa-onibus {
+  width: 100%;
+  background: #e4e9f2;
+  font-family: inherit;
+}
+
+.marcador-onibus,
+.marcador-ponto {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 5px #0005;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.marcador-onibus {
+  color: #fff;
+  background: #1f3a93;
+  border-radius: 8px;
+}
+
+.marcador-ponto {
+  color: #1f3a93;
+  background: #fff;
+  border: 2px solid #1f3a93;
+  border-radius: 50%;
+}
+
+.marcador-ponto.selecionado {
+  background: #f57c00;
+  color: #171717;
+  border-color: #171717;
+}
+
+.mapa-onibus .leaflet-popup-content {
+  font-size: 14px;
+}

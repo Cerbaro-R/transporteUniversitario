@@ -10,7 +10,8 @@ const RotaPainelController = require('../controllers/RotaPainelController');
 const CheckInController = require('../controllers/CheckInController');
 const ViagemController = require('../controllers/ViagemController');
 const RotaController = require('../controllers/RotaController');
-
+const DashboardController = require('../controllers/DashboardController');
+const LocalizacaoController = require('../controllers/LocalizacaoController');
 
 const routes = Router();
 
@@ -45,7 +46,13 @@ routes.post('/checkins/presenca', autenticar, permitir('aluno'), CheckInControll
 routes.get('/viagens/hoje', autenticar, permitir('organizador'), ViagemController.listarHoje);
 routes.post('/viagens', autenticar, permitir('organizador'), ViagemController.iniciar);
 
-//Rotas
+// Rotas
 routes.post('/rotas', autenticar, permitir('organizador'), RotaController.criar);
+
+// Dashboard e GPS (Pessoa D). Os controllers também verificam o vínculo com a rota.
+routes.get('/dashboard/rotas', autenticar, permitir('aluno', 'organizador'), DashboardController.rotas);
+routes.get('/dashboard', autenticar, permitir('aluno', 'organizador'), DashboardController.mostrar);
+routes.get('/viagens/:viagemId/localizacao', autenticar, permitir('aluno', 'organizador'), LocalizacaoController.ultima);
+routes.post('/viagens/:viagemId/localizacao', autenticar, permitir('organizador'), LocalizacaoController.registrar);
 
 module.exports = routes;
