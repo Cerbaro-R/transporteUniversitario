@@ -7,6 +7,10 @@ const UsuarioController = require('../controllers/UsuarioController');
 const AvisoController = require('../controllers/AvisoController');
 const PassageiroController = require('../controllers/PassageiroController');
 const RotaPainelController = require('../controllers/RotaPainelController');
+const CheckInController = require('../controllers/CheckInController');
+const ViagemController = require('../controllers/ViagemController');
+const RotaController = require('../controllers/RotaController');
+
 
 const routes = Router();
 
@@ -32,5 +36,16 @@ routes.get('/avisos', autenticar, AvisoController.listar);
 // Painel do organizador
 routes.get('/passageiros/rotas', autenticar, permitir('organizador'), RotaPainelController.listar);
 routes.get('/passageiros', autenticar, permitir('organizador'), PassageiroController.listar);
+
+// Check-in do aluno
+routes.post('/checkins/validar', autenticar, permitir('aluno'), CheckInController.validar);
+routes.post('/checkins/presenca', autenticar, permitir('aluno'), CheckInController.registrarPresenca);
+
+// Viagens do dia (organizador)
+routes.get('/viagens/hoje', autenticar, permitir('organizador'), ViagemController.listarHoje);
+routes.post('/viagens', autenticar, permitir('organizador'), ViagemController.iniciar);
+
+//Rotas
+routes.post('/rotas', autenticar, permitir('organizador'), RotaController.criar);
 
 module.exports = routes;
