@@ -1,5 +1,7 @@
 ﻿const { Op } = require('sequelize');
 const { Aviso, Usuario } = require('../models');
+const Monitoramento = require('../models/Monitoramento');
+const { idValido, podeAcessarRota } = require('../utils/monitoramento');
 
 module.exports = {
   // POST /avisos: só organizador (RF10)
@@ -35,8 +37,17 @@ module.exports = {
       const where = {};
       if (req.query.gerais === 'true') {
         where.rotaId = null;
-      } else if (req.query.rotaId) {
-        where[Op.or] = [{ rotaId: req.query.rotaId }, { rotaId: null }];
+      } else if (req.query.rotaId !== undefined) {
+        if (!idValido(req.query.rotaId)) return res.status(400).json({ message: 'Informe uma rota válida.' });
+        const rotaId = Number(req.query.rotaId);
+        const rota = await Monitoramento.buscarRota(rotaId, req.usuario);
+        if (!rota?.ativa || !podeAcessarRota(rota, req.usuario)) {
+          return res.status(403).json({ message: 'Permissão insuficiente para acessar os avisos desta rota.' });
+        }
+        where[Op.or] = [{ rotaId }, { rotaId: null }];
+      } else if (req.usuario.perfil === 'aluno') {
+        const rotas = await Monitoramento.listarRotas(req.usuario);
+        where[Op.or] = [{ rotaId: { [Op.in]: rotas.map((rota) => rota.id) } }, { rotaId: null }];
       }
 
       const avisos = await Aviso.findAll({

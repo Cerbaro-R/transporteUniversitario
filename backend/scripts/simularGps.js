@@ -56,23 +56,27 @@ async function main() {
   const { values } = parseArgs({ options: {
     rota: { type: 'string' }, intervalo: { type: 'string', default: '2000' },
     velocidade: { type: 'string', default: '60' }, envios: { type: 'string' },
+    'listar-rotas': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) {
     console.log('Uso: npm run simular-gps -- --rota 1 [--intervalo 2000] [--velocidade 60] [--envios 10]');
-    console.log('Autenticação: GPS_TOKEN ou GPS_EMAIL + GPS_SENHA. GPS_API_URL padrão: http://localhost:3333/api');
+    console.log('Para consultar o ID e a viagem de hoje: npm run simular-gps -- --listar-rotas');
+    console.log('Autenticação: GPS_TOKEN ou GPS_EMAIL + GPS_SENHA. GPS_API_URL usa a porta do backend por padrão.');
     console.log('Interrompa com Ctrl+C. O GPS ficará indisponível após 30 segundos sem novos envios.');
     return;
   }
   const rotaId = values.rota ?? process.env.GPS_ROTA_ID;
-  if (!idValido(rotaId)) throw new Error('Informe uma rota válida com --rota ID ou GPS_ROTA_ID.');
+  if (!values['listar-rotas'] && !idValido(rotaId)) {
+    throw new Error('Informe --rota ID ou use --listar-rotas para consultar as rotas.');
+  }
   const intervalo = Number(values.intervalo);
   const velocidade = Number(values.velocidade);
   const limite = values.envios === undefined ? Infinity : Number(values.envios);
   if (limite !== Infinity && (!Number.isInteger(limite) || limite < 1)) {
     throw new Error('--envios deve ser um inteiro positivo.');
   }
-  const base = (process.env.GPS_API_URL || 'http://localhost:3333/api').replace(/\/+$/, '');
+  const base = (process.env.GPS_API_URL || `http://localhost:${process.env.PORT || 3333}/api`).replace(/\/+$/, '');
   if (!['http:', 'https:'].includes(new URL(base).protocol)) throw new Error('GPS_API_URL deve usar HTTP ou HTTPS.');
   const controller = new AbortController();
   const interromper = () => controller.abort();
@@ -89,6 +93,17 @@ async function main() {
       });
       if (login.usuario.perfil !== 'organizador') throw new Error('O simulador exige uma conta de organizador.');
       token = login.token;
+    }
+    if (values['listar-rotas']) {
+      const { rotas } = await requisitar(base, '/viagens/hoje', { token, signal: controller.signal });
+      if (!rotas.length) console.log('Nenhuma rota ativa para este organizador.');
+      else {
+        console.log('ID da rota\tViagem de hoje\tNome');
+        for (const rota of rotas) {
+          console.log(`${rota.rotaId}\t${rota.status ?? 'não iniciada'}\t${rota.rotaNome}`);
+        }
+      }
+      return;
     }
     const dashboard = await requisitar(base, `/dashboard?rotaId=${rotaId}`, { token, signal: controller.signal });
     if (dashboard.viagem?.status !== 'em_andamento') {

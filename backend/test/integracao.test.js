@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
+const { promisify } = require('node:util');
 const { once } = require('node:events');
 const { createInterface } = require('node:readline');
 const { Client } = require('pg');
@@ -178,6 +179,11 @@ test('API real com PostgreSQL, JWT, dashboard e simulador', async (t) => {
 
   await t.test('reutiliza avisos gerais e da rota, preservando criação pelo organizador', async () => {
     assert.deepEqual((await pedir('/avisos?rotaId=1')).dados.map((a) => a.mensagem).sort(), ['Aviso A', 'Geral']);
+    assert.deepEqual((await pedir('/avisos')).dados.map((a) => a.mensagem).sort(), ['Aviso A', 'Geral']);
+    assert.deepEqual((await pedir('/avisos', { usuario: 4 })).dados.map((a) => a.mensagem).sort(), ['Aviso B', 'Geral']);
+    assert.equal((await pedir('/avisos?rotaId=2')).status, 403);
+    assert.equal((await pedir('/avisos?rotaId=2', { usuario: 1 })).status, 403);
+    assert.equal((await pedir('/avisos?rotaId=1e2')).status, 400);
     assert.deepEqual((await pedir('/avisos?gerais=true')).dados.map((a) => a.mensagem), ['Geral']);
     assert.equal((await pedir('/avisos', { body: { mensagem: 'Sem permissão' } })).status, 403);
     assert.equal((await pedir('/avisos', { usuario: 1, body: { mensagem: 'Novo aviso', rotaId: 1 } })).status, 201);
@@ -221,11 +227,17 @@ test('API real com PostgreSQL, JWT, dashboard e simulador', async (t) => {
 
   await t.test('simulador faz login e envia deslocamento à API real sem imprimir credenciais', async () => {
     await cliente.query('DELETE FROM pontos_embarque WHERE id = 3');
-    const filho = spawn(process.execPath, [resolve(__dirname, '../scripts/simularGps.js'),
-      '--rota', '1', '--intervalo', '500', '--envios', '3'], {
+    const caminhoSimulador = resolve(__dirname, '../scripts/simularGps.js');
+    const opcoes = {
       cwd: resolve(__dirname, '..'), windowsHide: true,
       env: { ...process.env, GPS_API_URL: base, GPS_TOKEN: '', GPS_EMAIL: 'org@teste.local', GPS_SENHA: senha },
-    });
+    };
+    const { stdout } = await promisify(execFile)(process.execPath, [caminhoSimulador, '--listar-rotas'], opcoes);
+    assert.ok(stdout.includes('Rota A'));
+    assert.equal(stdout.includes('Rota B'), false);
+    assert.equal(stdout.includes(senha), false);
+    const filho = spawn(process.execPath, [resolve(__dirname, '../scripts/simularGps.js'),
+      '--rota', '1', '--intervalo', '500', '--envios', '3'], opcoes);
     let saida = '';
     filho.stdout.on('data', (dados) => { saida += dados; });
     filho.stderr.on('data', (dados) => { saida += dados; });

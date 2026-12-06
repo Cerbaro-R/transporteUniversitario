@@ -171,7 +171,7 @@ Todos os endpoints abaixo exigem `Authorization: Bearer <token>`.
 | GET | `/dashboard?rotaId=1` | Rota, viagem de hoje, pontos, check-in do próprio aluno e monitoramento com previsões |
 | POST | `/viagens/1/localizacao` | Recebe GPS; somente o organizador proprietário da rota |
 | GET | `/viagens/1/localizacao` | Última posição atual, disponibilidade e horários; aluno vinculado ou organizador proprietário |
-| GET | `/avisos?rotaId=1` | Endpoint existente da Pessoa C, reutilizado para avisos gerais e da rota |
+| GET | `/avisos?rotaId=ID` | Avisos gerais e da rota ativa, para aluno vinculado ou organizador proprietário |
 | GET | `/avisos?gerais=true` | Novo filtro no endpoint existente, para usuários sem rota selecionada |
 
 Integração com a Pessoa B. `POST /rotas` guarda os pontos e as coordenadas,
@@ -271,8 +271,14 @@ anterior das colunas de usuário. Um banco criado pelo schema atual já tem
 essas colunas.
 
 ```powershell
+# Somente se faltarem as colunas extras dos usuários:
+psql -U postgres -d transporte_universitario -v ON_ERROR_STOP=1 -f backend/database/alteracoes/001_campos_usuario.sql
+# Somente se a viagem ainda não tiver a coluna do QR code:
 psql -U postgres -d transporte_universitario -v ON_ERROR_STOP=1 -f backend/database/alteracoes/002_checkin.sql
 ```
+
+Use o nome e o usuário do seu banco nos parâmetros `-d` e `-U`. Neste
+ambiente o banco do `.env` é `transporte` e já contém as duas mudanças.
 
 Terminal do backend:
 
@@ -284,6 +290,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 # Edite DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD e JWT_SECRET no .env.
 # Gere um segredo, por exemplo, com:
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+# Para carregar a demonstração em um banco de aplicativo recém-preparado:
+npm run seed
+$env:HOST = '127.0.0.1'
 npm run dev
 ```
 
@@ -296,13 +305,24 @@ Em outro terminal:
 ```powershell
 cd frontend
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1
 ```
 
 Abra `http://localhost:5173`, faça login e acesse **Dashboard**. O proxy já existente
 encaminha `/api` para a porta 3333. Para conferir o build, use `npm run build` em
 `frontend`; para servir o build fora do Vite de desenvolvimento, configure também
 um proxy `/api` para o backend. O `vite preview` sozinho não fornece a API.
+
+No ambiente em uso, `backend/.env` aponta para o banco `transporte` do PostgreSQL
+local. As tabelas já foram inicializadas a partir de `schema.sql`, incluindo a
+estrutura de `001_campos_usuario.sql` e `002_checkin.sql`. Para reabrir a
+aplicação nessa máquina, use o `.env` existente e inicie os dois serviços pelos
+comandos acima. Se `node` não estiver no PATH, execute na raiz do repositório,
+em cada PowerShell, antes de entrar em `backend` ou `frontend`:
+
+```powershell
+$env:Path = (Resolve-Path '..\.tools\node-v24.22.3-win-x64').Path + ';' + $env:Path
+```
 
 ### Reutilizar o ambiente portátil desta máquina
 
@@ -329,8 +349,8 @@ $env:JWT_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).to
 # Para o banco portátil de demonstração criado antes da Pessoa B:
 psql -h 127.0.0.1 -p 55432 -U postgres -d $env:DB_NAME -v ON_ERROR_STOP=1 -f backend/database/alteracoes/002_checkin.sql
 cd backend
-# Este banco específico é descartável; o comando renova os dados para o dia atual.
-node scripts/seed.js
+# Popula o banco portátil apenas se ainda estiver vazio.
+npm run seed
 npm run dev
 ```
 
@@ -354,21 +374,24 @@ pg_ctl -D "$ferramentasTransporte\pgdata-pessoa-d" -m fast -w stop
 
 ### Dados de demonstração e simulador
 
-Use o seed existente **somente em um banco de demonstração descartável**: ele
-executa `TRUNCATE` nas tabelas da aplicação. Não o execute sobre dados que queira
-preservar. Com `DB_NAME` apontando para esse banco e o schema aplicado:
+O seed inicializa um banco de demonstração com o schema aplicado. As inserções
+rodam em uma transação. Se o banco já contém usuários, o comando informa que
+os dados foram preservados e não insere uma nova cópia.
 
 ```powershell
 cd backend
-node scripts/seed.js
+npm run seed
 ```
 
-O seed cria a rota 1 em andamento, três pontos com coordenadas e usuários de teste.
+O seed cria uma rota em andamento com três pontos com coordenadas e uma segunda
+rota agendada. Os identificadores são gerados pelo banco.
 As contas de demonstração incluem `organizador@transporte.com`, `bruno@aluno.com`,
 `ana@aluno.com`, `camila@aluno.com`, `diego@aluno.com` e `eduarda@aluno.com`, com a senha de teste
 `123456` definida no próprio seed. **São dados de demonstração**, não credenciais
 de uso real. O seed passou a usar a data de São Paulo explicitamente, pois a
 conexão Sequelize usa UTC e `CURRENT_DATE` podia criar a viagem do dia seguinte.
+Em outro dia, use **Iniciar viagem de hoje** na tela **Nova Rota**. A repetição
+do seed não cria uma viagem adicional.
 
 No terminal do simulador, em `backend`, informe credenciais sem colocá-las no
 histórico de comandos:
@@ -379,7 +402,9 @@ $env:GPS_EMAIL = $credencialGps.UserName
 $env:GPS_SENHA = $credencialGps.GetNetworkCredential().Password
 $env:GPS_API_URL = 'http://localhost:3333/api'
 try {
-    npm run simular-gps -- --rota 1 --intervalo 2000 --velocidade 60
+    npm run simular-gps -- --listar-rotas
+    $rotaGps = Read-Host 'Informe o ID de uma rota com viagem em andamento'
+    npm run simular-gps -- --rota $rotaGps --intervalo 2000 --velocidade 60
 } finally {
     Remove-Item Env:GPS_EMAIL, Env:GPS_SENHA -ErrorAction SilentlyContinue
     Remove-Variable credencialGps -ErrorAction SilentlyContinue
@@ -393,6 +418,18 @@ atualizações. `npm run simular-gps -- --help` mostra as opções. Intervalo ac
 500 a 15.000 ms; velocidade: 1 a 180 km/h. A rota precisa ter pelo menos dois
 pontos com coordenadas válidas e diferentes. O script para ao final do percurso;
 **Ctrl+C** interrompe os envios. Ele não cria rota, viagem, check-in ou aluno.
+
+Para testar com uma rota nova, faça login como organizador em
+`http://127.0.0.1:5173` e abra **Nova Rota**. Cadastre três pontos em ordem, com
+latitude e longitude e um prazo de check-in futuro. Por exemplo, para uma
+simulação curta em Xaxim, cadastre os pares
+`(-26.9614, -52.5352)`, `(-26.9614, -52.5370)` e `(-26.9614, -52.5410)`.
+Inicie a viagem e mantenha o QR aberto. Em outra sessão do navegador, entre
+como aluno e faça o **Check-In** pelo QR escolhendo o ponto intermediário.
+O primeiro check-in associa o aluno à rota. Abra o **Dashboard**, selecione a
+rota cadastrada, liste as rotas no terminal do organizador e simule o ID
+exibido. Confira o marcador, a previsão, a mensagem de passagem e o alerta
+de GPS após parar o envio.
 
 ### Oito testes manuais da Pessoa D
 
@@ -520,9 +557,9 @@ npm run lint
 ```
 
 Os testes de integração criam um schema aleatório `pessoa_d_test_*`, aplicam o
-schema original e removem **somente esse schema** ao terminar. Não usam o seed
-destrutivo, não truncam tabelas existentes e não iniciam se `TEST_DATABASE_URL`
-estiver ausente. A URL precisa apontar para um banco já criado.
+schema original e removem **somente esse schema** ao terminar. Os dados do
+teste ficam nesse schema. A URL precisa apontar para um banco de testes já
+criado e ter permissão para criar schemas.
 
 Os testes do frontend iniciam Vite na porta 5174 e usam Edge em Windows. Em outro
 sistema, instale Chromium com `npx playwright install chromium`. Também é possível
@@ -540,9 +577,9 @@ Vite 8.3.7 e Microsoft Edge em Windows:
 |---|---|
 | `npm ci` nos dois projetos | Instalação limpa aprovada com os lockfiles combinados |
 | Inicialização, schema, migration e seed | Backend conectado, frontend HTTP 200, schema atual aplicado em testes e `002_checkin.sql` aplicada numa cópia de banco anterior |
-| `backend: npm test` | 10/10 testes unitários aprovados |
-| `backend: npm run test:integracao` | 13 cenários aprovados, incluindo cadastro, QR, alteração antes do prazo, bloqueio após o prazo e leitura no dashboard e painel de passageiros |
-| `frontend: npm test` | 14/14 testes de navegador aprovados, incluindo redimensionamento desktop/celular |
+| `backend: npm test` | 14/14 testes unitários aprovados |
+| `backend: npm run test:integracao` | 14 cenários aprovados, incluindo cadastro, QR, alteração antes do prazo, bloqueio após o prazo e leitura no dashboard e painel de passageiros |
+| `frontend: npm test` | 15/15 testes de navegador aprovados, incluindo redimensionamento desktop/celular |
 | `frontend: npm run build` | Build de produção aprovado |
 | `frontend: npm run lint` | Nenhum erro. Avisos preexistentes nos efeitos de `Avisos.jsx` e `CadastroRotas.jsx` |
 | Fluxo completo com API e PostgreSQL reais | Login, status e retorno do seed, avisos, GPS, movimento, previsão e expiração real em 30 s aprovados |
@@ -552,6 +589,17 @@ Vite 8.3.7 e Microsoft Edge em Windows:
 
 O build emite um aviso de tamanho do bundle (aproximadamente 924 kB antes de
 gzip e 299 kB comprimido). O build e os testes de navegador passaram.
+
+No PostgreSQL 19 configurado em `backend/.env`, a inicialização criou oito
+tabelas com 12 chaves estrangeiras validadas. O seed inseriu seis contas, duas
+rotas, quatro pontos, duas viagens e os vínculos, check-ins e avisos de
+demonstração. A segunda execução preservou os dados. Dois fluxos rodaram sobre
+o banco `transporte` com a aplicação real. O primeiro usou a rota de Xaxim para
+a Unochapecó. O segundo cadastrou uma rota pela interface, realizou check-in
+por QR, executou o simulador com o ID retornado e validou aviso, previsão,
+ponto percorrido e expiração do GPS. A outra rota manteve seus próprios dados.
+Após recarregar a página e reiniciar o backend, o aviso, o check-in, o horário
+do último GPS e a passagem confirmada continuaram disponíveis.
 
 ### Requisitos e arquivos
 
@@ -583,9 +631,10 @@ Arquivos modificados:
 - `backend/src/routes/index.js`: registro das quatro novas rotas da API.
 - `backend/src/controllers/RotaController.js` e `frontend/src/pages/CadastroRotas.jsx`: cadastro de coordenadas em pares e exibição do status da viagem.
 - `backend/src/controllers/ViagemController.js` e `CheckInController.js`: início da viagem com QR, acesso às rotas do organizador e prazo de check-in coerente com o dashboard.
-- `backend/src/controllers/AvisoController.js`: filtro opcional `gerais=true`; demais chamadas preservadas.
-- `backend/scripts/seed.js`: somente a data das viagens, para São Paulo.
+- `backend/src/controllers/AvisoController.js`: avisos gerais, filtro por rota e verificação de vínculo ou propriedade nos avisos da rota.
+- `backend/scripts/seed.js`: cria os dados iniciais em transação, preserva um banco populado e usa a data de São Paulo nas viagens.
 - `backend/package.json`: comandos de simulador e testes; sem novas dependências.
+- `backend/src/server.js`: permite iniciar a demonstração em loopback usando `HOST`.
 - `frontend/src/pages/Home.jsx`: substituição do conteúdo provisório pelo dashboard.
 - `frontend/src/components/menu.js`: rótulo Dashboard para a rota inicial já existente.
 - `frontend/package.json` e `package-lock.json`: Leaflet, Playwright e comando de teste.
@@ -598,9 +647,9 @@ Arquivos modificados:
   disponível. O fluxo recebido confirma ou altera presença, ponto e retorno.
   Informar ausência diretamente nessa tela permanece fora do escopo da D.
 - **Pessoa A:** não há dependência pendente encontrada para a Pessoa D.
-- **Pessoa C:** avisos, passageiros e seed disponíveis. As APIs antigas de
-  listagem da C têm permissões amplas entre rotas; essa política preexistente não
-  foi redesenhada. Os novos endpoints da D verificam vínculo/propriedade.
+- **Pessoa C:** avisos, passageiros e seed disponíveis. A listagem de avisos
+  por rota verifica vínculo ou propriedade. A listagem administrativa de
+  passageiros continua com as permissões da Pessoa C.
 - **Dados reais:** cadastre coordenadas para mostrar os pontos no mapa e
   calcular previsões. Pontos antigos que tenham apenas nomes precisam receber
   coordenadas antes de serem usados como destino de previsão.
@@ -615,12 +664,11 @@ Arquivos modificados:
 
 ### Preparar commit e publicação
 
-Depois da revisão, crie uma branch para abrir o PR e confira o stage antes
-de publicar. A validação deixa os arquivos sem stage na `main` sincronizada
-com `origin/main`. O backup do rebase é local.
+Depois da revisão, confira o stage antes de publicar a branch da entrega
+`feat/pessoa-d-monitoramento`. O backup do rebase é local.
 
 ```powershell
-git switch -c feat/pessoa-d-monitoramento
+git switch feat/pessoa-d-monitoramento
 git add -- README.md backend/package.json backend/scripts/seed.js backend/scripts/simularGps.js backend/src/controllers/AvisoController.js backend/src/controllers/CheckInController.js backend/src/controllers/DashboardController.js backend/src/controllers/LocalizacaoController.js backend/src/controllers/RotaController.js backend/src/controllers/ViagemController.js backend/src/models/Monitoramento.js backend/src/routes/index.js backend/src/utils/monitoramento.js backend/test
 git add -- frontend/.gitignore frontend/package.json frontend/package-lock.json frontend/playwright.config.js frontend/src/components/menu.js frontend/src/components/AvisosDashboard.jsx frontend/src/components/MapaOnibus.css frontend/src/components/MapaOnibus.jsx frontend/src/hooks/useAtualizacao.js frontend/src/pages/CadastroRotas.jsx frontend/src/pages/Home.jsx frontend/test
 git diff --cached --check

@@ -4,6 +4,7 @@ const app = require('./app');
 const { sequelize } = require('./models');
 
 const PORT = process.env.PORT || 3333;
+const HOST = process.env.HOST || undefined;
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET não definido no .env (veja o .env.example).');
@@ -19,7 +20,7 @@ async function start() {
     console.error('Falha ao conectar no banco:', err.message);
   }
 
-  app.listen(PORT, () => {
+  app.listen(PORT, HOST, () => {
     console.log(`API rodando em http://localhost:${PORT}/api`);
   });
 }

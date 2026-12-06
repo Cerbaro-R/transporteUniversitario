@@ -1,20 +1,21 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const bcrypt = require('bcryptjs');
+const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../src/models');
 
 async function seed() {
-  try {
-    await sequelize.authenticate();
-    const senhaHash = await bcrypt.hash('123456', 10);
+  const senhaHash = await bcrypt.hash('123456', 10);
+  const inseriu = await sequelize.transaction(async (transaction) => {
+    const consultar = (sql, options = {}) => sequelize.query(sql, { ...options, transaction });
+    // As outras tabelas dependem de usuários por chaves estrangeiras.
+    // O bloqueio impede dois seeds de passarem juntos pela verificação.
+    await consultar('LOCK TABLE usuarios IN SHARE ROW EXCLUSIVE MODE');
+    const [estado] = await consultar('SELECT EXISTS (SELECT 1 FROM usuarios) AS ocupado', {
+      type: QueryTypes.SELECT,
+    });
+    if (estado.ocupado) return false;
 
-    await sequelize.query(`
-      TRUNCATE TABLE 
-        avisos, localizacoes, checkins, viagens, 
-        rota_passageiros, pontos_embarque, rotas, usuarios 
-      RESTART IDENTITY CASCADE;
-    `);
-
-    const [usuarios] = await sequelize.query(
+    const [usuarios] = await consultar(
       `
       INSERT INTO usuarios (nome, email, senha_hash, perfil, telefone, instituicao, curso, cidade_origem)
       VALUES
@@ -32,7 +33,7 @@ async function seed() {
     const orgId = usuarios[0].id;
     const [ana, bruno, camila, diego, eduarda] = usuarios.slice(1);
 
-    const [rotas] = await sequelize.query(
+    const [rotas] = await consultar(
       `
       INSERT INTO rotas (nome, descricao, organizador_id, horario_saida, horario_retorno, prazo_checkin, ativa)
       VALUES
@@ -46,7 +47,7 @@ async function seed() {
     const rota1Id = rotas[0].id;
     const rota2Id = rotas[1].id;
 
-    const [pontos] = await sequelize.query(
+    const [pontos] = await consultar(
       `
       INSERT INTO pontos_embarque (rota_id, nome, endereco, latitude, longitude, ordem)
       VALUES
@@ -61,7 +62,7 @@ async function seed() {
 
     const [pontoPraca, pontoPosto, pontoCordilheira, pontoRodoviaria] = pontos;
 
-    await sequelize.query(
+    await consultar(
       `
       INSERT INTO rota_passageiros (rota_id, aluno_id, ponto_embarque_padrao_id)
       VALUES
@@ -88,7 +89,7 @@ async function seed() {
       }
     );
 
-    const [viagens] = await sequelize.query(
+    const [viagens] = await consultar(
       `
       INSERT INTO viagens (rota_id, data, status)
       VALUES
@@ -101,7 +102,7 @@ async function seed() {
 
     const viagem1Id = viagens[0].id;
 
-    await sequelize.query(
+    await consultar(
       `
       INSERT INTO checkins (viagem_id, aluno_id, ponto_embarque_id, vai, retorna)
       VALUES
@@ -121,7 +122,7 @@ async function seed() {
       }
     );
 
-    await sequelize.query(
+    await consultar(
       `
       INSERT INTO localizacoes (viagem_id, latitude, longitude, velocidade)
       VALUES (:viagem1Id, -26.972000, -52.565000, 62.50);
@@ -129,7 +130,7 @@ async function seed() {
       { replacements: { viagem1Id } }
     );
 
-    await sequelize.query(
+    await consultar(
       `
       INSERT INTO avisos (autor_id, rota_id, mensagem)
       VALUES
@@ -139,12 +140,16 @@ async function seed() {
       { replacements: { orgId, rota1Id } }
     );
 
-    console.log('Seed executado com sucesso! (Senha padrão: 123456)');
-    process.exit(0);
-  } catch (erro) {
-    console.error('Erro ao executar seed:', erro);
-    process.exit(1);
-  }
+    return true;
+  });
+
+  if (inseriu) console.log('Dados de demonstração inseridos.');
+  else console.log('O banco já contém usuários. O seed não alterou os dados.');
 }
 
-seed();
+seed()
+  .catch((erro) => {
+    console.error('Não foi possível inserir os dados de demonstração.', erro.parent?.code || erro.name);
+    process.exitCode = 1;
+  })
+  .finally(() => sequelize.close());
