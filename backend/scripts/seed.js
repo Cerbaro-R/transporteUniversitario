@@ -5,8 +5,8 @@ const { sequelize } = require('../src/models');
 
 async function criarRotaDemonstracao(consultar, orgId, eduardaId) {
   const [rota] = await consultar(
-    `INSERT INTO rotas (nome, organizador_id, horario_saida, prazo_checkin)
-     SELECT 'Demonstração', :orgId, TIME '18:00', TIME '23:59'
+    `INSERT INTO rotas (nome, descricao, organizador_id, horario_saida, horario_retorno, prazo_checkin)
+     SELECT 'Demonstração', 'Rota demonstrativa', :orgId, TIME '18:00', TIME '22:30', TIME '23:59'
      WHERE NOT EXISTS (
        SELECT 1 FROM rotas WHERE organizador_id = :orgId AND nome = 'Demonstração'
      )
