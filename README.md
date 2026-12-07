@@ -383,15 +383,19 @@ cd backend
 npm run seed
 ```
 
-O seed cria uma rota em andamento com três pontos com coordenadas e uma segunda
-rota agendada. Os identificadores são gerados pelo banco.
+O seed cria as rotas Xaxim → Unochapecó e Xaxim → UFFS / IFSC e a rota curta
+**Demonstração**, com os pontos Praça, Trevo e Terminal de validação. A viagem
+de hoje da rota Demonstração fica em andamento, com o check-in da Eduarda no
+Trevo e o histórico de GPS vazio. Os identificadores são gerados pelo banco.
 As contas de demonstração incluem `organizador@transporte.com`, `bruno@aluno.com`,
 `ana@aluno.com`, `camila@aluno.com`, `diego@aluno.com` e `eduarda@aluno.com`, com a senha de teste
 `123456` definida no próprio seed. **São dados de demonstração**, não credenciais
 de uso real. O seed passou a usar a data de São Paulo explicitamente, pois a
 conexão Sequelize usa UTC e `CURRENT_DATE` podia criar a viagem do dia seguinte.
-Em outro dia, use **Iniciar viagem de hoje** na tela **Nova Rota**. A repetição
-do seed não cria uma viagem adicional.
+Em um banco que já recebeu o seed antigo, execute `npm run seed:demonstracao`
+na pasta `backend` para cadastrar só essa rota com as contas existentes. Se
+a rota já existir, o comando preserva os dados cadastrados. Em outro dia,
+use **Iniciar viagem de hoje** na tela **Nova Rota**.
 
 No terminal do simulador, em `backend`, informe credenciais sem colocá-las no
 histórico de comandos:

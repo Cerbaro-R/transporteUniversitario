@@ -3,17 +3,77 @@ const bcrypt = require('bcryptjs');
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../src/models');
 
+async function criarRotaDemonstracao(consultar, orgId, eduardaId) {
+  const [rota] = await consultar(
+    `INSERT INTO rotas (nome, organizador_id, horario_saida, prazo_checkin)
+     SELECT 'Demonstração', :orgId, TIME '18:00', TIME '23:59'
+     WHERE NOT EXISTS (
+       SELECT 1 FROM rotas WHERE organizador_id = :orgId AND nome = 'Demonstração'
+     )
+     RETURNING id`,
+    { type: QueryTypes.SELECT, replacements: { orgId } },
+  );
+  if (!rota) return false;
+
+  const pontos = await consultar(
+    `INSERT INTO pontos_embarque (rota_id, nome, latitude, longitude, ordem)
+     VALUES
+       (:rotaId, 'Praça de validação', -26.961400, -52.535200, 1),
+       (:rotaId, 'Trevo de validação', -26.961400, -52.537000, 2),
+       (:rotaId, 'Terminal de validação', -26.961400, -52.541000, 3)
+     RETURNING id, ordem`,
+    { type: QueryTypes.SELECT, replacements: { rotaId: rota.id } },
+  );
+  const pracaId = pontos.find((ponto) => ponto.ordem === 1).id;
+  const trevoId = pontos.find((ponto) => ponto.ordem === 2).id;
+
+  await consultar(
+    `INSERT INTO rota_passageiros (rota_id, aluno_id, ponto_embarque_padrao_id)
+     VALUES (:rotaId, :eduardaId, :pracaId)`,
+    { replacements: { rotaId: rota.id, eduardaId, pracaId } },
+  );
+
+  const [viagem] = await consultar(
+    `INSERT INTO viagens (rota_id, data, status)
+     VALUES (:rotaId, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date, 'em_andamento')
+     RETURNING id`,
+    { type: QueryTypes.SELECT, replacements: { rotaId: rota.id } },
+  );
+  await consultar(
+    `INSERT INTO checkins (viagem_id, aluno_id, ponto_embarque_id, vai, retorna)
+     VALUES (:viagemId, :eduardaId, :trevoId, TRUE, FALSE)`,
+    { replacements: { viagemId: viagem.id, eduardaId, trevoId } },
+  );
+  return true;
+}
+
 async function seed() {
-  const senhaHash = await bcrypt.hash('123456', 10);
-  const inseriu = await sequelize.transaction(async (transaction) => {
+  const somenteDemonstracao = process.argv.includes('--demonstracao');
+  const senhaHash = somenteDemonstracao ? null : await bcrypt.hash('123456', 10);
+  const resultado = await sequelize.transaction(async (transaction) => {
     const consultar = (sql, options = {}) => sequelize.query(sql, { ...options, transaction });
     // As outras tabelas dependem de usuários por chaves estrangeiras.
     // O bloqueio impede dois seeds de passarem juntos pela verificação.
     await consultar('LOCK TABLE usuarios IN SHARE ROW EXCLUSIVE MODE');
+    if (somenteDemonstracao) {
+      const contas = await consultar(
+        `SELECT id, perfil FROM usuarios
+         WHERE (email = 'organizador@transporte.com' AND perfil = 'organizador')
+            OR (email = 'eduarda@aluno.com' AND perfil = 'aluno')`,
+        { type: QueryTypes.SELECT },
+      );
+      const organizador = contas.find((conta) => conta.perfil === 'organizador');
+      const eduarda = contas.find((conta) => conta.perfil === 'aluno');
+      if (!organizador || !eduarda) return 'semContas';
+      return await criarRotaDemonstracao(consultar, organizador.id, eduarda.id)
+        ? 'demonstracaoCriada'
+        : 'demonstracaoExistente';
+    }
+
     const [estado] = await consultar('SELECT EXISTS (SELECT 1 FROM usuarios) AS ocupado', {
       type: QueryTypes.SELECT,
     });
-    if (estado.ocupado) return false;
+    if (estado.ocupado) return 'bancoOcupado';
 
     const [usuarios] = await consultar(
       `
@@ -140,11 +200,22 @@ async function seed() {
       { replacements: { orgId, rota1Id } }
     );
 
-    return true;
+    await criarRotaDemonstracao(consultar, orgId, eduarda.id);
+    return 'seedCompleto';
   });
 
-  if (inseriu) console.log('Dados de demonstração inseridos.');
-  else console.log('O banco já contém usuários. O seed não alterou os dados.');
+  if (resultado === 'semContas') {
+    console.error('A rota Demonstração precisa das contas organizador@transporte.com e eduarda@aluno.com. Em um banco vazio, use npm run seed.');
+    process.exitCode = 1;
+    return;
+  }
+  const mensagens = {
+    seedCompleto: 'Dados de demonstração inseridos.',
+    bancoOcupado: 'O banco já contém usuários. O seed não alterou os dados.',
+    demonstracaoCriada: 'Rota Demonstração criada com a viagem de hoje e o check-in da Eduarda.',
+    demonstracaoExistente: 'A rota Demonstração já existe. O seed não alterou os dados.',
+  };
+  console.log(mensagens[resultado]);
 }
 
 seed()

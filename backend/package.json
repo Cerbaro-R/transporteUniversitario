@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "criar-organizador": "node scripts/criarOrganizador.js",
     "seed": "node scripts/seed.js",
+    "seed:demonstracao": "node scripts/seed.js --demonstracao",
     "simular-gps": "node scripts/simularGps.js",
     "test": "node --test test/monitoramento.test.js",
     "test:integracao": "node --test test/integracao.test.js"
