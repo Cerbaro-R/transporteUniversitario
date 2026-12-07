@@ -101,25 +101,43 @@ test('simulador rejeita rotas sem geometria e parâmetros inválidos', () => {
   assert.throws(() => [...criarTrajeto([ponto, { latitude: 0, longitude: 1 }], 60, 30000)]);
 });
 
+const pontosDemonstracao = [
+  { id: 1, ordem: 1, latitude: -26.9614, longitude: -52.5352 },
+  { id: 2, ordem: 2, latitude: -26.9614, longitude: -52.537 },
+  { id: 3, ordem: 3, latitude: -26.9614, longitude: -52.54802 },
+];
+
 test('simulador confirma a passagem pelo terminal ao seguir mais 100 metros', () => {
-  const pontos = [
-    { id: 1, ordem: 1, latitude: -26.9614, longitude: -52.5352 },
-    { id: 2, ordem: 2, latitude: -26.9614, longitude: -52.5370 },
-    { id: 3, ordem: 3, latitude: -26.9614, longitude: -52.5460 },
-  ];
+  const pontos = pontosDemonstracao;
   const trajeto = [...criarTrajeto(pontos, 60, 2000, true)];
   const historico = trajeto.map((posicao, i) => ({
     ...posicao, registradoEm: new Date(agora.getTime() + i * 2000),
   }));
-  const noTerminal = historico[33];
+  const noTerminal = historico[39];
   assert.equal(noTerminal.longitude, pontos[2].longitude);
-  const chegada = montarMonitoramento(viagem, noTerminal, pontos, noTerminal.registradoEm, historico.slice(0, 34));
+  const chegada = montarMonitoramento(viagem, noTerminal, pontos, noTerminal.registradoEm, historico.slice(0, 40));
   assert.equal(chegada.previsoes[2].motivo, 'proximo_ao_ponto');
-  const depoisDoTerminal = historico[34];
-  const passagem = montarMonitoramento(viagem, depoisDoTerminal, pontos, depoisDoTerminal.registradoEm, historico.slice(0, 35));
+  const depoisDoTerminal = historico[40];
+  const passagem = montarMonitoramento(viagem, depoisDoTerminal, pontos, depoisDoTerminal.registradoEm, historico.slice(0, 41));
   assert.equal(passagem.previsoes[2].motivo, 'ponto_percorrido');
   assert.ok(Math.abs(distanciaKm(pontos[2], trajeto.at(-1)) - 0.1) < 0.0002);
   assert.equal(trajeto.at(-1).velocidade, 0);
+});
+
+test('modo contínuo mantém o rumo e a velocidade depois do último ponto', () => {
+  const pontos = pontosDemonstracao;
+  const terminal = pontos.at(-1);
+  const normal = [...criarTrajeto(pontos, 60, 2000)];
+  const continuo = criarTrajeto(pontos, 60, 2000, false, true);
+  const posicoes = Array.from({ length: normal.length + 60 }, () => continuo.next().value);
+  assert.equal(posicoes[normal.length - 1].longitude, terminal.longitude);
+  assert.ok(posicoes[normal.length - 1].velocidade > 0);
+  const depoisDoTerminal = posicoes.slice(normal.length);
+  assert.ok(depoisDoTerminal.every((posicao, i) => {
+    const anterior = depoisDoTerminal[i - 1] ?? terminal;
+    return posicao.longitude < anterior.longitude && posicao.velocidade === 60;
+  }));
+  assert.ok(Math.abs(distanciaKm(terminal, posicoes.at(-1)) - 2) < 0.001);
 });
 
 const paradas = [
