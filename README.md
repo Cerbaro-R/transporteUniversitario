@@ -396,6 +396,8 @@ Em um banco que já recebeu o seed antigo, execute `npm run seed:demonstracao`
 na pasta `backend` para cadastrar só essa rota com as contas existentes. Se
 a rota já existir, o comando preserva os dados cadastrados. Em outro dia,
 use **Iniciar viagem de hoje** na tela **Nova Rota**.
+Se a rota já estiver cadastrada com as coordenadas antigas do Terminal, aplique
+`backend/database/alteracoes/004_afastar_terminal_demonstracao.sql` no banco do backend.
 
 No terminal do simulador, em `backend`, informe credenciais sem colocá-las no
 histórico de comandos:
@@ -408,7 +410,7 @@ $env:GPS_API_URL = 'http://localhost:3333/api'
 try {
     npm run simular-gps -- --listar-rotas
     $rotaGps = Read-Host 'Informe o ID de uma rota com viagem em andamento'
-    npm run simular-gps -- --rota $rotaGps --intervalo 2000 --velocidade 60
+    npm run simular-gps -- --rota $rotaGps --intervalo 2000 --velocidade 60 --passar-ultimo-ponto
 } finally {
     Remove-Item Env:GPS_EMAIL, Env:GPS_SENHA -ErrorAction SilentlyContinue
     Remove-Variable credencialGps -ErrorAction SilentlyContinue
@@ -420,8 +422,11 @@ em lugar de e-mail/senha. Não passe senha ou token nos argumentos da linha de
 comando. `GPS_ROTA_ID` substitui `--rota`, e `--envios 10` limita a quantidade de
 atualizações. `npm run simular-gps -- --help` mostra as opções. Intervalo aceito:
 500 a 15.000 ms; velocidade: 1 a 180 km/h. A rota precisa ter pelo menos dois
-pontos com coordenadas válidas e diferentes. O script para ao final do percurso;
-**Ctrl+C** interrompe os envios. Ele não cria rota, viagem, check-in ou aluno.
+pontos com coordenadas válidas e diferentes. Use `--passar-ultimo-ponto` para o
+ônibus seguir mais 100 metros e permitir que o dashboard confirme a passagem pela
+última parada. Na rota Demonstração, com os parâmetros acima, a passagem pelo
+Terminal ocorre cerca de 1 minuto e 8 segundos depois do início da simulação.
+O script para ao final do percurso. Use **Ctrl+C** para interromper os envios.
 
 Para testar com uma rota nova, faça login como organizador em
 `http://127.0.0.1:5173` e abra **Nova Rota**. Cadastre três pontos em ordem, com

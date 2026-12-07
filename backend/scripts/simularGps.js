@@ -3,7 +3,40 @@ const { parseArgs } = require('node:util');
 const { setTimeout: esperar } = require('node:timers/promises');
 const { coordenadasValidas, distanciaKm, idValido, GPS_VALIDADE_SEGUNDOS } = require('../src/utils/monitoramento');
 
-function* criarTrajeto(pontos, velocidade, intervalo) {
+const RADIANOS_POR_GRAU = Math.PI / 180;
+const AVANCO_FINAL_KM = 0.1;
+
+function normalizarLongitude(longitude) {
+  return Math.abs(longitude) <= 180 ? longitude : (longitude + 540) % 360 - 180;
+}
+
+function estenderTrajeto(pontos) {
+  const ultimo = pontos.at(-1);
+  const anterior = pontos.findLast(ponto => distanciaKm(ponto, ultimo) > 0);
+  const latitude = ultimo.latitude * RADIANOS_POR_GRAU;
+  const latitudeAnterior = anterior.latitude * RADIANOS_POR_GRAU;
+  const deltaLongitude = (anterior.longitude - ultimo.longitude) * RADIANOS_POR_GRAU;
+  // Soma meia volta ao rumo do terminal para o ponto anterior.
+  const rumo = Math.atan2(
+    Math.sin(deltaLongitude) * Math.cos(latitudeAnterior),
+    Math.cos(latitude) * Math.sin(latitudeAnterior)
+      - Math.sin(latitude) * Math.cos(latitudeAnterior) * Math.cos(deltaLongitude),
+  ) + Math.PI;
+  const distanciaAngular = AVANCO_FINAL_KM / 6371;
+  const senoLatitudeFinal = Math.sin(latitude) * Math.cos(distanciaAngular)
+    + Math.cos(latitude) * Math.sin(distanciaAngular) * Math.cos(rumo);
+  const latitudeFinal = Math.asin(Math.max(-1, Math.min(1, senoLatitudeFinal)));
+  const avancoLongitude = Math.atan2(
+    Math.sin(rumo) * Math.sin(distanciaAngular) * Math.cos(latitude),
+    Math.cos(distanciaAngular) - Math.sin(latitude) * Math.sin(latitudeFinal),
+  );
+  return [...pontos, {
+    latitude: latitudeFinal / RADIANOS_POR_GRAU,
+    longitude: normalizarLongitude(ultimo.longitude + avancoLongitude / RADIANOS_POR_GRAU),
+  }];
+}
+
+function* criarTrajeto(pontos, velocidade, intervalo, passarUltimoPonto = false) {
   if (pontos.length < 2 || pontos.some((ponto) => !coordenadasValidas(ponto))) {
     throw new Error('A simulação exige pelo menos dois pontos com coordenadas válidas, na ordem da rota.');
   }
@@ -14,20 +47,23 @@ function* criarTrajeto(pontos, velocidade, intervalo) {
   if (pontos.every((ponto) => distanciaKm(pontos[0], ponto) === 0)) {
     throw new Error('A simulação exige pontos em posições diferentes.');
   }
-  yield { latitude: pontos[0].latitude, longitude: pontos[0].longitude, velocidade };
-  for (let i = 1; i < pontos.length; i += 1) {
-    const inicio = pontos[i - 1];
-    const fim = pontos[i];
+  const trajeto = passarUltimoPonto ? estenderTrajeto(pontos) : pontos;
+  yield { latitude: trajeto[0].latitude, longitude: trajeto[0].longitude, velocidade };
+  for (let i = 1; i < trajeto.length; i += 1) {
+    const inicio = trajeto[i - 1];
+    const fim = trajeto[i];
     const distancia = distanciaKm(inicio, fim);
     if (distancia === 0) continue;
     const passos = Math.max(1, Math.ceil(distancia / (velocidade * intervalo / 3600000)));
     const velocidadeTrecho = Number((distancia / passos / (intervalo / 3600000)).toFixed(2));
+    const deltaLongitude = normalizarLongitude(fim.longitude - inicio.longitude);
     for (let passo = 1; passo <= passos; passo += 1) {
       const fracao = passo / passos;
+      const longitude = passo === passos ? fim.longitude : normalizarLongitude(inicio.longitude + deltaLongitude * fracao);
       yield {
         latitude: Number((inicio.latitude + (fim.latitude - inicio.latitude) * fracao).toFixed(6)),
-        longitude: Number((inicio.longitude + (fim.longitude - inicio.longitude) * fracao).toFixed(6)),
-        velocidade: i === pontos.length - 1 && passo === passos ? 0 : velocidadeTrecho,
+        longitude: Number(longitude.toFixed(6)),
+        velocidade: i === trajeto.length - 1 && passo === passos ? 0 : velocidadeTrecho,
       };
     }
   }
@@ -56,11 +92,13 @@ async function main() {
   const { values } = parseArgs({ options: {
     rota: { type: 'string' }, intervalo: { type: 'string', default: '2000' },
     velocidade: { type: 'string', default: '60' }, envios: { type: 'string' },
+    'passar-ultimo-ponto': { type: 'boolean' },
     'listar-rotas': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) {
     console.log('Uso: npm run simular-gps -- --rota 1 [--intervalo 2000] [--velocidade 60] [--envios 10]');
+    console.log('Use --passar-ultimo-ponto para continuar 100 metros além da última parada.');
     console.log('Para consultar o ID e a viagem de hoje: npm run simular-gps -- --listar-rotas');
     console.log('Autenticação: GPS_TOKEN ou GPS_EMAIL + GPS_SENHA. GPS_API_URL usa a porta do backend por padrão.');
     console.log('Interrompa com Ctrl+C. O GPS ficará indisponível após 30 segundos sem novos envios.');
@@ -111,7 +149,8 @@ async function main() {
     }
     console.log(`Simulando a rota "${dashboard.rota.nome}" — viagem #${dashboard.viagem.id}. Ctrl+C interrompe.`);
     let enviados = 0;
-    for (const posicao of criarTrajeto(dashboard.pontos, velocidade, intervalo)) {
+    const trajeto = criarTrajeto(dashboard.pontos, velocidade, intervalo, values['passar-ultimo-ponto']);
+    for (const posicao of trajeto) {
       if (enviados > 0) await esperar(intervalo, undefined, { signal: controller.signal });
       await requisitar(base, `/viagens/${dashboard.viagem.id}/localizacao`, { token, body: posicao, signal: controller.signal });
       enviados += 1;

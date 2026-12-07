@@ -101,6 +101,27 @@ test('simulador rejeita rotas sem geometria e parâmetros inválidos', () => {
   assert.throws(() => [...criarTrajeto([ponto, { latitude: 0, longitude: 1 }], 60, 30000)]);
 });
 
+test('simulador confirma a passagem pelo terminal ao seguir mais 100 metros', () => {
+  const pontos = [
+    { id: 1, ordem: 1, latitude: -26.9614, longitude: -52.5352 },
+    { id: 2, ordem: 2, latitude: -26.9614, longitude: -52.5370 },
+    { id: 3, ordem: 3, latitude: -26.9614, longitude: -52.5460 },
+  ];
+  const trajeto = [...criarTrajeto(pontos, 60, 2000, true)];
+  const historico = trajeto.map((posicao, i) => ({
+    ...posicao, registradoEm: new Date(agora.getTime() + i * 2000),
+  }));
+  const noTerminal = historico[33];
+  assert.equal(noTerminal.longitude, pontos[2].longitude);
+  const chegada = montarMonitoramento(viagem, noTerminal, pontos, noTerminal.registradoEm, historico.slice(0, 34));
+  assert.equal(chegada.previsoes[2].motivo, 'proximo_ao_ponto');
+  const depoisDoTerminal = historico[34];
+  const passagem = montarMonitoramento(viagem, depoisDoTerminal, pontos, depoisDoTerminal.registradoEm, historico.slice(0, 35));
+  assert.equal(passagem.previsoes[2].motivo, 'ponto_percorrido');
+  assert.ok(Math.abs(distanciaKm(pontos[2], trajeto.at(-1)) - 0.1) < 0.0002);
+  assert.equal(trajeto.at(-1).velocidade, 0);
+});
+
 const paradas = [
   { id: 1, ordem: 1, latitude: 0, longitude: 0 },
   { id: 2, ordem: 2, latitude: 0, longitude: 0.001 },

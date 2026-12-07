@@ -20,7 +20,7 @@ async function criarRotaDemonstracao(consultar, orgId, eduardaId) {
      VALUES
        (:rotaId, 'Praça de validação', -26.961400, -52.535200, 1),
        (:rotaId, 'Trevo de validação', -26.961400, -52.537000, 2),
-       (:rotaId, 'Terminal de validação', -26.961400, -52.541000, 3)
+       (:rotaId, 'Terminal de validação', -26.961400, -52.546000, 3)
      RETURNING id, ordem`,
     { type: QueryTypes.SELECT, replacements: { rotaId: rota.id } },
   );
