@@ -18,6 +18,7 @@ import DirectionsBusIcon from '@mui/icons-material/DirectionsBus'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import { useAuth } from '../hooks/useAuth'
+import BotaoTema from './BotaoTema'
 import itensMenu from './menu'
 
 const LARGURA_MENU = 240
@@ -74,6 +75,7 @@ export default function Layout() {
               sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: 'inherit' }}
             />
           </Box>
+          <BotaoTema />
           <Tooltip title="Sair">
             <IconButton color="inherit" onClick={sair} aria-label="Sair">
               <LogoutIcon />
